@@ -1,0 +1,1486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Elemon Quest 3D — Wild Valley</title>
+<style>
+  *{margin:0; padding:0; box-sizing:border-box;}
+  html,body{height:100%; overflow:hidden; font-family:'Trebuchet MS','Segoe UI',system-ui,sans-serif; touch-action:none; -webkit-user-select:none; user-select:none;}
+  canvas{display:block;}
+  /* bigger, friendlier controls on touchscreens */
+  @media (pointer:coarse){
+    .btn{padding:14px 20px; font-size:1.05rem;}
+    #battle-buttons{gap:8px; bottom:10px;}
+    #battle-buttons .btn{padding:12px 14px; font-size:.95rem;}
+    #joystick{width:130px; height:130px;}
+    #stick{width:54px; height:54px;}
+    #player-box{bottom:170px;}
+  }
+  #hud{position:fixed; inset:0; pointer-events:none; color:#fff;}
+  .panel{
+    background:rgba(15,25,20,.72); backdrop-filter:blur(4px);
+    border:2px solid rgba(255,255,255,.25); border-radius:14px;
+    padding:10px 14px;
+  }
+  #topbar{position:absolute; top:12px; left:12px; display:flex; gap:10px; font-weight:bold; font-size:.95rem;}
+  #crosshair{
+    position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+    width:6px; height:6px; border-radius:50%; background:rgba(255,255,255,.85);
+    box-shadow:0 0 6px rgba(0,0,0,.6);
+  }
+  #prompt{
+    position:absolute; bottom:22%; left:50%; transform:translateX(-50%);
+    font-size:1.05rem; font-weight:bold; display:none; text-align:center;
+    text-shadow:0 2px 4px rgba(0,0,0,.8);
+  }
+  #intro{
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:14px;
+    background:rgba(8,14,10,.82); pointer-events:auto; text-align:center; padding:20px;
+  }
+  #intro h1{font-size:2.1rem; letter-spacing:1px;}
+  #intro p{max-width:460px; line-height:1.55; opacity:.9;}
+  .btn{
+    pointer-events:auto; font-family:inherit; font-weight:bold; font-size:1rem;
+    padding:12px 22px; border-radius:12px; border:2px solid #fff;
+    background:#2e8b57; color:#fff; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,.4);
+  }
+  .btn:active{transform:translateY(2px);}
+  .btn.alt{background:#3a6ea5;}
+  .btn.warn{background:#c0563c;}
+  #topbar{flex-wrap:wrap;}
+  #trainer-hp{display:inline-block; vertical-align:middle; width:110px; height:12px; border:2px solid #fff; border-radius:8px; overflow:hidden; background:rgba(0,0,0,.45);}
+  #trainer-hp-fill{height:100%; width:100%; background:#5bc96e; transition:width .3s, background .3s;}
+  #partner-panel{pointer-events:auto; cursor:pointer;}
+  #damage-flash{position:absolute; inset:0; background:radial-gradient(ellipse at center, rgba(255,0,0,0) 40%, rgba(200,0,30,.55) 100%); opacity:0; transition:opacity .18s; pointer-events:none;}
+  #toast{position:absolute; top:112px; left:50%; transform:translateX(-50%); font-weight:bold; font-size:1.05rem; text-shadow:0 2px 4px #000; opacity:0; transition:opacity .4s; text-align:center; pointer-events:none;}
+  #battle-ui{position:absolute; inset:0; display:none;}
+  .hpbox{position:absolute; min-width:220px;}
+  .hpbox .name{font-weight:bold; font-size:.95rem; text-shadow:0 2px 3px rgba(0,0,0,.7); margin-bottom:4px;}
+  .hpbar{height:14px; border:2px solid #fff; border-radius:8px; overflow:hidden; background:rgba(0,0,0,.45);}
+  .hpfill{height:100%; width:100%; background:#5bc96e; transition:width .5s, background .5s;}
+  #enemy-box{top:16px; right:16px;}
+  #player-box{bottom:150px; left:16px;}
+  #battle-log{
+    position:absolute; bottom:86px; left:50%; transform:translateX(-50%);
+    max-width:520px; width:92%; text-align:center; font-size:1rem; line-height:1.5;
+    text-shadow:0 2px 4px rgba(0,0,0,.9); font-weight:bold;
+  }
+  #battle-buttons{
+    position:absolute; bottom:14px; left:50%; transform:translateX(-50%);
+    display:flex; gap:10px; pointer-events:auto; flex-wrap:wrap; justify-content:center;
+  }
+  #battle-buttons .btn{padding:10px 16px; font-size:.92rem;}
+  #touch-controls{position:absolute; bottom:18px; left:18px; display:none; pointer-events:auto;}
+  #joystick{
+    width:110px; height:110px; border-radius:50%;
+    border:2px solid rgba(255,255,255,.5); background:rgba(255,255,255,.08); position:relative;
+  }
+  #stick{
+    width:46px; height:46px; border-radius:50%; background:rgba(255,255,255,.55);
+    position:absolute; top:32px; left:32px;
+  }
+  #banner{
+    position:absolute; top:70px; left:50%; transform:translateX(-50%);
+    display:none; font-size:1.2rem; font-weight:bold; pointer-events:none;
+    background:linear-gradient(135deg,#ffdf6b,#ff9d5c); color:#3a2a10;
+    padding:12px 22px; border-radius:14px; border:2px solid #fff;
+    box-shadow:0 4px 16px rgba(0,0,0,.5); text-align:center;
+  }
+  #hint{position:absolute; bottom:14px; right:14px; font-size:.75rem; opacity:.75; text-shadow:0 1px 3px #000; text-align:right;}
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="topbar">
+    <div class="panel">❤️ <span id="trainer-hp"><div id="trainer-hp-fill"></div></span></div>
+    <div class="panel">⭐ <span id="score">0</span></div>
+    <div class="panel">🧪 <span id="potion-count">1</span></div>
+    <div class="panel" id="partner-panel">🐾 <span id="partner-name">—</span></div>
+  </div>
+  <div id="damage-flash"></div>
+  <div id="toast"></div>
+  <div id="crosshair"></div>
+  <button class="btn warn" id="btn-engage" style="display:none; position:absolute; bottom:150px; right:18px; font-size:1.15rem;">⚔️ Battle!</button>
+  <button class="btn" id="btn-fullscreen" style="display:none; position:absolute; top:12px; right:12px; padding:8px 14px; background:#333;">⛶</button>
+  <div id="prompt"></div>
+  <div id="banner"></div>
+  <div id="hint">WASD: move · hold + drag mouse: look · E: battle · C: switch partner</div>
+
+  <div id="battle-ui">
+    <div class="hpbox panel" id="enemy-box">
+      <div class="name" id="enemy-name"></div>
+      <div class="hpbar"><div class="hpfill" id="enemy-hp"></div></div>
+      <div style="font-size:.75rem; margin-top:3px;" id="enemy-hp-text"></div>
+    </div>
+    <div class="hpbox panel" id="player-box">
+      <div class="name" id="player-name"></div>
+      <div class="hpbar"><div class="hpfill" id="player-hp"></div></div>
+      <div style="font-size:.75rem; margin-top:3px;" id="player-hp-text"></div>
+    </div>
+    <div id="battle-log"></div>
+    <div id="battle-buttons">
+      <button class="btn" id="btn-basic" onclick="playerMove('basic')">Attack</button>
+      <button class="btn alt" id="btn-special" onclick="playerMove('special')">Special</button>
+      <button class="btn warn" id="btn-orb" onclick="throwOrb()">🔮 Throw Orb</button>
+      <button class="btn" id="btn-potion" style="background:#7c4fc9" onclick="usePotion()">🧪 Potion (x1)</button>
+      <button class="btn" style="background:#555" onclick="runAway()">🏃 Run</button>
+      <button class="btn" id="btn-continue" style="display:none; background:#3a6ea5;" onclick="endBattleReturn()">Continue ➜</button>
+    </div>
+  </div>
+
+  <div id="touch-controls"><div id="joystick"><div id="stick"></div></div></div>
+
+  <div id="intro">
+    <h1>🌲 Elemon Quest: Wild Valley 🌲</h1>
+    <p>Wild Elemon roam this valley. Battle and catch them to earn ⭐ points and climb the ranks. But beware the hostile ones: <b>Venbee</b> 🐝 chases and stings, <b>Flyo</b> 🦅 swoops from the sky, <b>Stoney</b> 🪨 guards the medicine kits, and <b>Dragwa</b> 🐉 lurks in the lake. Eat berries to heal yourself, and collect medicine for potions to heal your Elemon in battle.</p>
+    <p id="rotate-tip" style="display:none; font-size:.82rem; opacity:.8;">📱 Tip: turn your phone sideways (landscape) for the best view!</p>
+    <p style="font-size:.85rem; opacity:.75;">Choose your starting partner:</p>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;" id="starter-buttons"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ============================================================
+   PART 1 — THE CREATURE ENCYCLOPEDIA (the game's rulebook)
+   ============================================================ */
+const CREATURES = {
+  embercub:  { name:"Embercub",  type:"fire",     hp:42, basic:"Scratch",   special:"Flame Burst", power:12,
+               main:0xd95b32, belly:0xffe3bd, dark:0x5c2a17 },
+  splashfin: { name:"Splashfin", type:"water",    hp:44, basic:"Tail Slap", special:"Bubble Beam", power:11,
+               main:0x3d8fd6, belly:0xd4ecff, dark:0x1d4a75 },
+  leaflit:   { name:"Leaflit",   type:"grass",    hp:46, basic:"Tackle",    special:"Leaf Whirl",  power:10,
+               main:0x67a95c, belly:0xe8f2cf, dark:0x2f5c2a },
+  zapmouse:  { name:"Zapmouse",  type:"electric", hp:38, basic:"Nibble",    special:"Thunder Zap", power:13,
+               main:0xf0b83c, belly:0xfff3cf, dark:0x4a3a12 },
+  /* the HOSTILE Elemon — they hunt YOU! Each has a bounty (winPts) and catch prize (catchPts) */
+  venbee:    { name:"Venbee",    type:"poison",   hp:36, basic:"Sting",     special:"Venom Dart",  power:14,
+               main:0xf0c435, belly:0xfff3cf, dark:0x2a2430, hostile:true, winPts:30, catchPts:75 },
+  flyo:      { name:"Flyo",      type:"flying",   hp:40, basic:"Peck",      special:"Sky Dive",    power:13,
+               main:0x8fb3dd, belly:0xf2f6ff, dark:0x3a4a6b, hostile:true, winPts:35, catchPts:85 },
+  stoney:    { name:"Stoney",    type:"rock",     hp:60, basic:"Punch",     special:"Rock Slam",   power:12,
+               main:0x8d8d95, belly:0xb5b5bd, dark:0x4a4a52, hostile:true, winPts:40, catchPts:100 },
+  dragwa:    { name:"Dragwa",    type:"dragon",   hp:55, basic:"Bite",      special:"Tidal Coil",  power:15,
+               main:0x2e8f8f, belly:0xc8ece2, dark:0x17454a, hostile:true, winPts:50, catchPts:125 }
+};
+/* how many of each species live in the valley at once */
+const POPULATION = { embercub:3, splashfin:3, leaflit:3, zapmouse:3,
+                     venbee:3, flyo:2, stoney:2, dragwa:1 };
+/* each type BEATS a list of others */
+const BEATS = {
+  fire:     ["grass","poison"],
+  grass:    ["electric","rock"],     // roots crack stone
+  electric: ["water","flying","dragon"],  // lightning rules the sky and storms
+  water:    ["fire","rock"],         // water erodes rock
+  poison:   ["grass"],
+  rock:     ["fire","flying"],       // rocks smother fire and knock down birds
+  flying:   ["grass","poison"],
+  dragon:   ["fire","water"]
+};
+const TYPE_EMOJI = { fire:"🔥", water:"💧", grass:"🌿", electric:"⚡", poison:"🐝", rock:"🪨", flying:"🦅", dragon:"🐉" };
+function typeMultiplier(a, d){
+  if (BEATS[a].includes(d)) return 2;
+  if (BEATS[d].includes(a)) return 0.5;
+  return 1;
+}
+const state = { active:null, caught:[], catches:0, wins:0, score:0, potions:1,
+                trainerHP:100, ranks:{}, mode:"intro", battle:null };
+const $ = id => document.getElementById(id);
+function rand(a,b){ return a + Math.random()*(b-a); }
+/* phones get a lighter graphics load so the game stays smooth */
+const isTouch = 'ontouchstart' in window;
+
+/* ============================================================
+   PART 2 — THE WORLD: terrain, lake, mountains, sky
+   ============================================================ */
+const WORLD = 90;
+const WATER_LEVEL = -1.15;
+const scene = new THREE.Scene();
+const SKY = 0xa9d8ef;
+scene.background = new THREE.Color(SKY);
+scene.fog = new THREE.Fog(SKY, 30, 145);
+
+const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.1, 400);
+camera.position.set(0, 1.6, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias:true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(isTouch ? Math.min(devicePixelRatio, 1.5) : Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+document.body.prepend(renderer.domElement);
+
+/* --- warm afternoon light --- */
+const sun = new THREE.DirectionalLight(0xffeecf, 1.25);
+sun.position.set(45, 55, 20);
+sun.castShadow = true;
+sun.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);
+sun.shadow.camera.left = -70; sun.shadow.camera.right = 70;
+sun.shadow.camera.top = 70;  sun.shadow.camera.bottom = -70;
+sun.shadow.bias = -0.0004;
+scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x486b3c, 0.8));
+
+/* a glowing sun disc in the sky */
+(function(){
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createRadialGradient(64,64,4, 64,64,64);
+  g.addColorStop(0,'rgba(255,250,225,1)');
+  g.addColorStop(0.25,'rgba(255,240,190,.9)');
+  g.addColorStop(1,'rgba(255,240,190,0)');
+  ctx.fillStyle = g; ctx.fillRect(0,0,128,128);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:new THREE.CanvasTexture(cv), fog:false }));
+  sp.position.set(160, 190, 70); sp.scale.set(70,70,1);
+  scene.add(sp);
+})();
+
+/* --- the terrain is pure maths: sine waves stacked together --- */
+function groundHeight(x, z){
+  return Math.sin(x*0.06)*0.9 + Math.cos(z*0.05)*0.9 + Math.sin((x+z)*0.02)*1.6
+       + Math.sin(x*0.013)*1.2;
+}
+/* hand-painted grass texture, drawn by code onto a hidden canvas */
+function makeGrassTexture(){
+  const cv = document.createElement('canvas'); cv.width = cv.height = 512;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#5a9c50'; ctx.fillRect(0,0,512,512);
+  for (let i=0; i<9000; i++){
+    const shade = 70 + Math.random()*70;
+    ctx.fillStyle = `rgb(${shade*0.72|0},${shade+55|0},${shade*0.6|0})`;
+    const x = Math.random()*512, y = Math.random()*512;
+    ctx.fillRect(x, y, 1.6, 3 + Math.random()*4);
+  }
+  for (let i=0; i<250; i++){  // occasional earthy patches
+    ctx.fillStyle = `rgba(${120+Math.random()*40|0},${100+Math.random()*30|0},60,0.12)`;
+    ctx.beginPath();
+    ctx.arc(Math.random()*512, Math.random()*512, 4+Math.random()*10, 0, 7);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(38, 38);
+  return tex;
+}
+const groundGeo = new THREE.PlaneGeometry(WORLD*2, WORLD*2, 96, 96);
+groundGeo.rotateX(-Math.PI/2);
+const gpos = groundGeo.attributes.position;
+for (let i=0; i<gpos.count; i++) gpos.setY(i, groundHeight(gpos.getX(i), gpos.getZ(i)));
+groundGeo.computeVertexNormals();
+const ground = new THREE.Mesh(groundGeo,
+  new THREE.MeshStandardMaterial({ map: makeGrassTexture(), roughness:1 }));
+ground.receiveShadow = true;
+scene.add(ground);
+
+/* --- the lake: water fills every dip below the water level --- */
+const water = new THREE.Mesh(
+  new THREE.PlaneGeometry(WORLD*2, WORLD*2),
+  new THREE.MeshStandardMaterial({ color:0x3d86c9, transparent:true, opacity:0.78, roughness:0.15, metalness:0.35 }));
+water.rotation.x = -Math.PI/2;
+water.position.y = WATER_LEVEL;
+scene.add(water);
+
+/* --- misty mountains ringing the horizon --- */
+for (let i=0; i<26; i++){
+  const a = (i/26) * Math.PI*2 + rand(-0.1,0.1);
+  const r = rand(120, 150);
+  const m = new THREE.Mesh(
+    new THREE.ConeGeometry(rand(20,36), rand(18,38), 5),
+    new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(0.35+rand(-0.06,0.06), 0.25, rand(0.32,0.42)), roughness:1 }));
+  m.position.set(Math.cos(a)*r, rand(-6,-2), Math.sin(a)*r);
+  m.rotation.y = rand(0, 3);
+  scene.add(m);
+}
+
+/* ============================================================
+   PART 3 — FILLING THE VALLEY: trees, rocks, grass, life
+   ============================================================ */
+const obstacles = [];
+const swayLeaves = [];
+
+function makeLeafyTree(x, z){
+  const g = new THREE.Group();
+  const h = rand(1.8, 3.0);
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.14, 0.3, h, 7),
+    new THREE.MeshStandardMaterial({ color:0x6b4a2e, roughness:1 }));
+  trunk.position.y = h/2; trunk.castShadow = true; g.add(trunk);
+  const n = 3 + (Math.random()*2|0);
+  for (let i=0; i<n; i++){
+    const leaf = new THREE.Mesh(
+      new THREE.SphereGeometry(rand(0.8,1.4), 8, 7),
+      new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(0.3+rand(-0.03,0.04), 0.5, rand(0.3,0.42)), roughness:1 }));
+    leaf.position.set(rand(-0.7,0.7), h + rand(-0.1,1.1), rand(-0.7,0.7));
+    leaf.scale.y = 0.8; leaf.castShadow = true;
+    g.add(leaf); swayLeaves.push(leaf);
+  }
+  g.position.set(x, groundHeight(x,z), z);
+  g.rotation.y = rand(0, 6);
+  scene.add(g);
+  obstacles.push({ x, z, r: 0.7 });
+}
+function makePine(x, z){
+  const g = new THREE.Group();
+  const h = rand(1.2, 2.0);
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.12, 0.22, h, 7),
+    new THREE.MeshStandardMaterial({ color:0x5c4030, roughness:1 }));
+  trunk.position.y = h/2; trunk.castShadow = true; g.add(trunk);
+  for (let i=0; i<3; i++){
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(1.35 - i*0.32, 1.5, 8),
+      new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(0.36, 0.4, 0.24 + i*0.03), roughness:1 }));
+    cone.position.y = h + 0.4 + i*0.85;
+    cone.castShadow = true;
+    g.add(cone);
+  }
+  g.position.set(x, groundHeight(x,z), z);
+  scene.add(g);
+  obstacles.push({ x, z, r: 0.65 });
+}
+function makeRock(x, z){
+  const rock = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(rand(0.35, 1.0)),
+    new THREE.MeshStandardMaterial({ color: new THREE.Color().setHSL(0.08, 0.05, rand(0.42,0.56)), roughness:1, flatShading:true }));
+  rock.position.set(x, groundHeight(x,z)+0.15, z);
+  rock.rotation.set(Math.random()*3, Math.random()*3, 0);
+  rock.scale.y = rand(0.5, 0.8);
+  rock.castShadow = true; rock.receiveShadow = true;
+  scene.add(rock);
+  obstacles.push({ x, z, r: 0.8 });
+}
+function makeFlower(x, z){
+  const g = new THREE.Group();
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,0.3,4),
+    new THREE.MeshStandardMaterial({color:0x3f8a3c}));
+  stem.position.y = 0.15; g.add(stem);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6),
+    new THREE.MeshStandardMaterial({ color:[0xffffff,0xffd24a,0xff8fb3,0xb48fff][Math.floor(Math.random()*4)] }));
+  head.position.y = 0.34; g.add(head);
+  g.position.set(x, groundHeight(x,z), z);
+  scene.add(g);
+}
+/* thousands of grass blades, drawn efficiently as one "instanced" object */
+(function makeMeadow(){
+  const geo = new THREE.ConeGeometry(0.05, 0.7, 4);
+  geo.translate(0, 0.35, 0);
+  const mat = new THREE.MeshStandardMaterial({ roughness:1 });
+  const count = isTouch ? 1200 : 2400;
+  const mesh = new THREE.InstancedMesh(geo, mat, count);
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
+  let placed = 0, guard = 0;
+  while (placed < count && guard++ < count*4){
+    const x = rand(-WORLD, WORLD), z = rand(-WORLD, WORLD);
+    const y = groundHeight(x, z);
+    if (y < WATER_LEVEL + 0.15) continue;      // no grass under the lake!
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(rand(-0.15,0.15), rand(0,6), rand(-0.15,0.15));
+    const s = rand(0.7, 1.5);
+    dummy.scale.set(s, s, s);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(placed, dummy.matrix);
+    mesh.setColorAt(placed, color.setHSL(0.31 + rand(-0.03,0.03), 0.55, rand(0.28,0.4)));
+    placed++;
+  }
+  scene.add(mesh);
+})();
+/* drifting clouds */
+const clouds = [];
+(function(){
+  for (let c=0; c<8; c++){
+    const g = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color:0xffffff, roughness:1, transparent:true, opacity:0.9 });
+    for (let i=0;i<5;i++){
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(rand(2.5,5), 7, 7), mat);
+      puff.position.set(rand(-5,5), rand(-0.5,1), rand(-2.5,2.5));
+      puff.scale.y = 0.5;
+      g.add(puff);
+    }
+    g.position.set(rand(-WORLD,WORLD), rand(28,44), rand(-WORLD,WORLD));
+    scene.add(g); clouds.push(g);
+  }
+})();
+/* butterflies! */
+const butterflies = [];
+(function(){
+  for (let i=0; i<7; i++){
+    const g = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({
+      color:[0xff9dc6,0x9dc6ff,0xfff09d,0xd49dff][i%4], side:THREE.DoubleSide });
+    const wingGeo = new THREE.PlaneGeometry(0.16, 0.22);
+    const w1 = new THREE.Mesh(wingGeo, mat); w1.position.x = 0.08;
+    const w2 = new THREE.Mesh(wingGeo, mat); w2.position.x = -0.08;
+    g.add(w1); g.add(w2);
+    const x = rand(-WORLD, WORLD), z = rand(-WORLD, WORLD);
+    g.position.set(x, groundHeight(x,z)+rand(0.8,1.8), z);
+    scene.add(g);
+    butterflies.push({ g, w1, w2, angle:rand(0,6), phase:rand(0,9), speed:rand(0.5,1) });
+  }
+})();
+
+/* scatter everything (never underwater) */
+function dryLand(){ let x,z; do{ x=rand(-WORLD,WORLD); z=rand(-WORLD,WORLD);} while (groundHeight(x,z) < WATER_LEVEL+0.25); return [x,z]; }
+for (let i=0;i<(isTouch?36:52);i++){ const [x,z]=dryLand(); if (Math.hypot(x,z)>6) makeLeafyTree(x,z); }
+for (let i=0;i<(isTouch?20:30);i++){ const [x,z]=dryLand(); if (Math.hypot(x,z)>6) makePine(x,z); }
+for (let i=0;i<26;i++){ const [x,z]=dryLand(); makeRock(x,z); }
+for (let i=0;i<(isTouch?50:80);i++){ const [x,z]=dryLand(); makeFlower(x,z); }
+
+/* ============================================================
+   PART 4 — THE CREATURE WORKSHOP
+   Real little animals: body, head, snout, ears, four walking
+   legs and a tail — each type gets its own species design.
+   ============================================================ */
+/* Venbee gets its own body plan: a hovering, buzzing bee */
+function buildBeeMesh(c){
+  const g = new THREE.Group();
+  const yel = new THREE.MeshStandardMaterial({ color:c.main, roughness:0.55 });
+  const blk = new THREE.MeshStandardMaterial({ color:c.dark, roughness:0.6 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 14), yel);
+  body.scale.set(1, 0.9, 1.35); body.position.y = 0.55; body.castShadow = true;
+  g.add(body);
+  for (const z of [-0.02, -0.2]){   // black stripes
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.1, 14), blk);
+    band.rotation.x = Math.PI/2;
+    band.position.set(0, 0.55, z);
+    g.add(band);
+  }
+  const head = new THREE.Group();
+  head.position.set(0, 0.6, 0.42);
+  head.add(new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), blk));
+  const eyeMat = new THREE.MeshStandardMaterial({ color:0x8a4fc9, emissive:0x5a2f8f, emissiveIntensity:0.6 });
+  for (const s of [-1,1]){
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 10), eyeMat);
+    eye.position.set(0.09*s, 0.03, 0.11);
+    head.add(eye);
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 4), blk);
+    ant.position.set(0.06*s, 0.2, 0.02); ant.rotation.z = s*0.5;
+    head.add(ant);
+  }
+  g.add(head);
+  const tail = new THREE.Group();   // the venomous stinger
+  tail.position.set(0, 0.52, -0.42);
+  const sting = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.28, 8),
+    new THREE.MeshStandardMaterial({ color:0x3a3344, emissive:0x8a4fc9, emissiveIntensity:0.5 }));
+  sting.rotation.x = -Math.PI/2;
+  sting.position.z = -0.1;
+  tail.add(sting);
+  g.add(tail);
+  const wings = [];
+  const wingMat = new THREE.MeshStandardMaterial({ color:0xeef6ff, transparent:true, opacity:0.55, side:THREE.DoubleSide });
+  for (const s of [-1,1]){
+    const wg = new THREE.Group();
+    wg.position.set(0.1*s, 0.83, -0.02);
+    const wing = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.2), wingMat);
+    wing.rotation.x = -Math.PI/2;
+    wing.position.x = 0.24*s;
+    wg.add(wing);
+    g.add(wg);
+    wings.push(wg);
+  }
+  g.userData = { legs:[], tail, head, flames:[], wings, walkPhase: rand(0,9) };
+  return g;
+}
+
+/* Dragwa: a sea serpent — head rising from the water, humps trailing behind */
+function buildSerpentMesh(c){
+  const g = new THREE.Group();
+  const mainMat = new THREE.MeshStandardMaterial({ color:c.main, roughness:0.5, metalness:0.1 });
+  const bellyMat = new THREE.MeshStandardMaterial({ color:c.belly, roughness:0.7 });
+  const darkMat = new THREE.MeshStandardMaterial({ color:c.dark, roughness:0.6 });
+  const humps = [];
+  for (const [z, r] of [[-0.6,0.3],[-1.25,0.25],[-1.85,0.2]]){
+    const hump = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 12), mainMat);
+    hump.position.set(0, 0.1, z); hump.castShadow = true;
+    hump.userData.baseY = 0.1;
+    g.add(hump); humps.push(hump);
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(r*0.4, r*1.3, 4), darkMat);
+    fin.position.set(0, 0.1 + r*0.9, z); fin.scale.z = 0.35;
+    g.add(fin); humps.push(fin); fin.userData.baseY = 0.1 + r*0.9;
+  }
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.9, 10), mainMat);
+  neck.position.set(0, 0.45, 0.1); neck.rotation.x = 0.35; neck.castShadow = true;
+  g.add(neck);
+  const head = new THREE.Group();
+  head.position.set(0, 0.95, 0.32);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), mainMat);
+  skull.scale.set(0.9, 0.85, 1.3); skull.castShadow = true;
+  head.add(skull);
+  const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), bellyMat);
+  jaw.scale.set(0.9, 0.6, 1.2); jaw.position.set(0, -0.1, 0.14);
+  head.add(jaw);
+  const eyeMat = new THREE.MeshStandardMaterial({ color:0xffb03c, emissive:0xc96a0f, emissiveIntensity:0.7 });
+  for (const s of [-1,1]){
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
+    eye.position.set(0.12*s, 0.07, 0.16);
+    head.add(eye);
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.28, 6), darkMat);
+    horn.position.set(0.1*s, 0.2, -0.12); horn.rotation.x = -0.7;
+    head.add(horn);
+    const whisker = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.3, 4), bellyMat);
+    whisker.position.set(0.14*s, -0.05, 0.2); whisker.rotation.x = 1.2; whisker.rotation.z = s*0.4;
+    head.add(whisker);
+  }
+  g.add(head);
+  g.userData = { legs:[], tail:new THREE.Group(), head, flames:[], humps, breathe:false, walkPhase: rand(0,9) };
+  g.scale.set(1.35, 1.35, 1.35);
+  return g;
+}
+
+/* Stoney: a boulder golem with glowing eyes and heavy swinging arms */
+function buildGolemMesh(c){
+  const g = new THREE.Group();
+  const rockMat = new THREE.MeshStandardMaterial({ color:c.main, roughness:1, flatShading:true });
+  const darkMat = new THREE.MeshStandardMaterial({ color:c.dark, roughness:1, flatShading:true });
+  const body = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45), rockMat);
+  body.position.y = 0.55; body.castShadow = true;
+  g.add(body);
+  const head = new THREE.Group();
+  head.position.set(0, 1.1, 0.05);
+  const skull = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24), rockMat);
+  skull.castShadow = true;
+  head.add(skull);
+  const eyeMat = new THREE.MeshStandardMaterial({ color:0xffa03c, emissive:0xff5a00, emissiveIntensity:0.9 });
+  for (const s of [-1,1]){
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), eyeMat);
+    eye.position.set(0.09*s, 0.02, 0.19);
+    head.add(eye);
+  }
+  g.add(head);
+  const arms = [];
+  for (const s of [-1,1]){
+    const arm = new THREE.Group();
+    arm.position.set(0.5*s, 0.85, 0);
+    const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.17), rockMat);
+    boulder.position.y = -0.25; boulder.castShadow = true;
+    arm.add(boulder);
+    const fist = new THREE.Mesh(new THREE.DodecahedronGeometry(0.14), darkMat);
+    fist.position.y = -0.5; fist.castShadow = true;
+    arm.add(fist);
+    g.add(arm); arms.push(arm);
+  }
+  const moss = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6),
+    new THREE.MeshStandardMaterial({ color:0x4a7c3a, roughness:1 }));
+  moss.position.set(-0.2, 0.92, 0.1); moss.scale.y = 0.4;
+  g.add(moss);
+  g.userData = { legs:arms, tail:new THREE.Group(), head, flames:[], breathe:false, walkPhase: rand(0,9) };
+  return g;
+}
+
+/* Flyo: a bird of prey — flapping wings, hooked beak, fanned tail */
+function buildBirdMesh(c){
+  const g = new THREE.Group();
+  const mainMat = new THREE.MeshStandardMaterial({ color:c.main, roughness:0.8 });
+  const bellyMat = new THREE.MeshStandardMaterial({ color:c.belly, roughness:0.85 });
+  const darkMat = new THREE.MeshStandardMaterial({ color:c.dark, roughness:0.8 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 14), mainMat);
+  body.scale.set(1, 0.9, 1.35); body.position.y = 0.55; body.castShadow = true;
+  g.add(body);
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), bellyMat);
+  chest.position.set(0, 0.48, 0.2); chest.scale.set(0.9, 0.8, 0.9);
+  g.add(chest);
+  const head = new THREE.Group();
+  head.position.set(0, 0.78, 0.4);
+  head.add(new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), mainMat));
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.2, 6),
+    new THREE.MeshStandardMaterial({ color:0xe8a13c, roughness:0.5 }));
+  beak.rotation.x = Math.PI/2; beak.position.set(0, -0.02, 0.22);
+  head.add(beak);
+  const inkMat = new THREE.MeshStandardMaterial({ color:0x1a1a22 });
+  for (const s of [-1,1]){
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), inkMat);
+    eye.position.set(0.1*s, 0.05, 0.12);
+    head.add(eye);
+  }
+  const crest = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.2, 5), darkMat);
+  crest.position.set(0, 0.18, -0.05); crest.rotation.x = -0.6;
+  head.add(crest);
+  g.add(head);
+  const wings = [];
+  for (const s of [-1,1]){
+    const wg = new THREE.Group();
+    wg.position.set(0.16*s, 0.68, 0);
+    const wing = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.32),
+      new THREE.MeshStandardMaterial({ color:c.main, roughness:0.85, side:THREE.DoubleSide }));
+    wing.rotation.x = -Math.PI/2;
+    wing.position.x = 0.4*s;
+    wg.add(wing);
+    const tip = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.3),
+      new THREE.MeshStandardMaterial({ color:c.dark, roughness:0.85, side:THREE.DoubleSide }));
+    tip.rotation.x = -Math.PI/2;
+    tip.position.x = 0.85*s;
+    wg.add(tip);
+    g.add(wg); wings.push(wg);
+  }
+  const tail = new THREE.Group();
+  tail.position.set(0, 0.55, -0.45);
+  const feathers = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.4, 4), darkMat);
+  feathers.rotation.x = Math.PI/2.2; feathers.scale.x = 0.3;
+  tail.add(feathers);
+  g.add(tail);
+  g.userData = { legs:[], tail, head, flames:[], wings, flapSpeed:9, walkPhase: rand(0,9) };
+  return g;
+}
+
+function buildCreatureMesh(key){
+  const c = CREATURES[key];
+  if (c.type === "poison") return buildBeeMesh(c);
+  if (c.type === "dragon") return buildSerpentMesh(c);
+  if (c.type === "rock")   return buildGolemMesh(c);
+  if (c.type === "flying") return buildBirdMesh(c);
+  const g = new THREE.Group();
+  const mainMat  = new THREE.MeshStandardMaterial({ color:c.main,  roughness:0.75 });
+  const bellyMat = new THREE.MeshStandardMaterial({ color:c.belly, roughness:0.85 });
+  const darkMat  = new THREE.MeshStandardMaterial({ color:c.dark,  roughness:0.8 });
+  const inkMat   = new THREE.MeshStandardMaterial({ color:0x1a1a22, roughness:0.4 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color:0xffffff });
+
+  /* body — an ellipsoid, longer than it is tall, like a real animal */
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 16), mainMat);
+  body.scale.set(1, 0.85, 1.35);
+  body.position.y = 0.52; body.castShadow = true;
+  g.add(body);
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 12), bellyMat);
+  chest.scale.set(0.95, 0.8, 1);
+  chest.position.set(0, 0.42, 0.28);
+  g.add(chest);
+
+  /* head with a snout and a nose */
+  const head = new THREE.Group();
+  head.position.set(0, 0.82, 0.52);
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 14), mainMat);
+  skull.castShadow = true; head.add(skull);
+  const snout = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), bellyMat);
+  snout.scale.set(1, 0.75, 1.1);
+  snout.position.set(0, -0.08, 0.22);
+  head.add(snout);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), inkMat);
+  nose.position.set(0, -0.04, 0.35);
+  head.add(nose);
+  for (const s of [-1,1]){
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), inkMat);
+    eye.position.set(0.13*s, 0.06, 0.22);
+    head.add(eye);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.018, 6, 6), whiteMat);
+    glint.position.set(0.13*s + 0.02, 0.085, 0.26);
+    head.add(glint);
+  }
+  g.add(head);
+
+  /* four legs that will swing when walking */
+  const legs = [];
+  const legGeo = new THREE.CylinderGeometry(0.06, 0.05, 0.36, 8);
+  legGeo.translate(0, -0.18, 0);   // pivot at the hip, so it swings naturally
+  for (const [sx, sz] of [[-0.2,0.32],[0.2,0.32],[-0.2,-0.3],[0.2,-0.3]]){
+    const leg = new THREE.Group();
+    const bone = new THREE.Mesh(legGeo, mainMat);
+    bone.castShadow = true;
+    leg.add(bone);
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), darkMat);
+    paw.position.set(0, -0.36, 0.02); paw.scale.set(1, 0.6, 1.2);
+    leg.add(paw);
+    leg.position.set(sx, 0.42, sz);
+    g.add(leg);
+    legs.push(leg);
+  }
+
+  /* the tail and species features — this is where each type shines */
+  const tail = new THREE.Group();
+  tail.position.set(0, 0.6, -0.55);
+  const flames = [];
+
+  if (c.type === "fire"){   /* Embercub: a fox with a burning tail-tip */
+    for (const s of [-1,1]){   // pointy fox ears, dark tips
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.26, 6), mainMat);
+      ear.position.set(0.15*s, 0.28, 0); ear.rotation.z = s*0.25;
+      head.add(ear);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.1, 6), darkMat);
+      tip.position.set(0.15*s + s*0.03, 0.38, 0); tip.rotation.z = s*0.25;
+      head.add(tip);
+    }
+    const brush = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 10), mainMat);
+    brush.scale.set(1, 1, 1.7); brush.position.z = -0.15;
+    tail.add(brush);
+    const flameMat = new THREE.MeshStandardMaterial({ color:0xffa03c, emissive:0xff4d00, emissiveIntensity:0.9 });
+    for (const [x,h] of [[-0.06,0.22],[0,0.34],[0.06,0.22]]){
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.06, h, 6), flameMat);
+      f.position.set(x, 0.12 + h/2, -0.32);
+      tail.add(f); flames.push(f);
+    }
+  }
+  if (c.type === "water"){  /* Splashfin: sleek, with fins and a fish tail */
+    const crest = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.3, 6), darkMat);
+    crest.position.set(0, 0.3, 0.02); crest.rotation.x = -0.35;
+    head.add(crest);
+    for (const s of [-1,1]){
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.32, 6), mainMat);
+      fin.rotation.z = s*Math.PI/2.2;
+      fin.position.set(0.42*s, 0.62, 0.15);
+      g.add(fin);
+    }
+    const tailFin = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.42, 3), mainMat);
+    tailFin.rotation.x = Math.PI/2; tailFin.scale.x = 0.35;
+    tailFin.position.z = -0.25;
+    tail.add(tailFin);
+  }
+  if (c.type === "grass"){  /* Leaflit: a fawn with leaf ears and a sprout */
+    const leafMat = new THREE.MeshStandardMaterial({ color:0x2f7d38, roughness:1, side:THREE.DoubleSide });
+    for (const s of [-1,1]){   // long leaf-shaped ears
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), leafMat);
+      ear.scale.set(0.5, 1.9, 0.3);
+      ear.position.set(0.14*s, 0.36, -0.02); ear.rotation.z = s*0.35;
+      head.add(ear);
+    }
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02,0.02,0.14,5), leafMat);
+    stem.position.set(0, 0.32, 0.05); head.add(stem);
+    for (const s of [-1,1]){
+      const sprout = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), leafMat);
+      sprout.scale.set(0.5, 1.4, 0.3);
+      sprout.position.set(0.05*s, 0.44, 0.05); sprout.rotation.z = s*0.7;
+      head.add(sprout);
+    }
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), leafMat);
+    puff.position.z = -0.05;
+    tail.add(puff);
+    for (let i=0;i<8;i++){    // fawn spots on the back
+      const spot = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), bellyMat);
+      const a = rand(0,6), r = rand(0.15,0.35);
+      spot.position.set(Math.cos(a)*r*0.8, 0.86 + rand(-0.06,0.02), Math.sin(a)*r);
+      spot.scale.y = 0.25;
+      g.add(spot);
+    }
+  }
+  if (c.type === "electric"){ /* Zapmouse: big round ears, red cheeks, bolt tail */
+    for (const s of [-1,1]){
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 10), mainMat);
+      ear.scale.set(1, 1.15, 0.3);
+      ear.position.set(0.19*s, 0.36, -0.03);
+      head.add(ear);
+      const inner = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), inkMat);
+      inner.scale.set(1, 1.1, 0.2);
+      inner.position.set(0.21*s, 0.42, -0.02);
+      head.add(inner);
+      const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8),
+        new THREE.MeshStandardMaterial({ color:0xe0483c, emissive:0x8f1d14, emissiveIntensity:0.4 }));
+      cheek.scale.z = 0.4;
+      cheek.position.set(0.2*s, -0.03, 0.16);
+      head.add(cheek);
+    }
+    const boltMat = new THREE.MeshStandardMaterial({ color:0xf0b83c, emissive:0xd18f00, emissiveIntensity:0.35 });
+    let seg = tail;
+    for (let i=0;i<3;i++){
+      const piece = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.05), boltMat);
+      piece.position.set(0, 0.1, 0);
+      piece.rotation.z = (i%2 ? -0.9 : 0.9);
+      seg.add(piece);
+      seg = piece;
+    }
+  }
+  g.add(tail);
+  g.userData = { legs, tail, head, flames, walkPhase: rand(0,9) };
+  return g;
+}
+/* one shared animator for every creature — walking, breathing, tail sway */
+function animateCreature(mesh, dt, t, isWalking){
+  const u = mesh.userData;
+  if (isWalking){
+    u.walkPhase += dt*9;
+    u.legs[0].rotation.x =  Math.sin(u.walkPhase)*0.55;
+    u.legs[3].rotation.x =  Math.sin(u.walkPhase)*0.55;
+    u.legs[1].rotation.x = -Math.sin(u.walkPhase)*0.55;
+    u.legs[2].rotation.x = -Math.sin(u.walkPhase)*0.55;
+    u.head.rotation.x = Math.sin(u.walkPhase*2)*0.04;
+  } else {
+    for (const l of u.legs) l.rotation.x *= 0.85;
+    u.head.rotation.y = Math.sin(t*0.7 + u.walkPhase)*0.25;   // looks around
+  }
+  u.tail.rotation.y = Math.sin(t*3 + u.walkPhase)*0.3;         // tail sway
+  if (u.breathe !== false){
+    const breathe = 1 + Math.sin(t*2.2 + u.walkPhase)*0.015;   // breathing
+    mesh.children[0].scale.set(breathe, 0.85*breathe, 1.35);
+  }
+  for (const f of u.flames){                                    // fire flicker
+    f.scale.y = 1 + Math.sin(t*11 + f.position.x*40)*0.25;
+  }
+  if (u.wings){                                                 // wings flap (bees buzz fast, birds beat slow)
+    const flap = 0.35 + Math.sin(t*(u.flapSpeed||46) + u.walkPhase)*0.55;
+    u.wings[0].rotation.z = flap;
+    u.wings[1].rotation.z = -flap;
+  }
+  if (u.humps){                                                 // the serpent undulates
+    for (let i=0; i<u.humps.length; i++)
+      u.humps[i].position.y = u.humps[i].userData.baseY + Math.sin(t*2.2 + i*0.8 + u.walkPhase)*0.09;
+  }
+}
+
+/* --- spawn wild Elemon, each in its natural habitat --- */
+function wetLand(){   // finds a spot deep in the lake
+  let x, z, guard = 0;
+  do { x = rand(-WORLD+8, WORLD-8); z = rand(-WORLD+8, WORLD-8); }
+  while (groundHeight(x,z) > WATER_LEVEL - 0.4 && ++guard < 600);
+  return [x, z];
+}
+const wild = [];
+function spawnWild(key){
+  const c = CREATURES[key];
+  const beh = c.type === 'poison' ? 'bee'
+            : c.type === 'flying' ? 'bird'
+            : c.type === 'rock'   ? 'golem'
+            : c.type === 'dragon' ? 'serpent' : 'land';
+  let x, z, guardPt = null;
+  if (beh === 'serpent'){
+    [x, z] = wetLand();                       // Dragwa lurks in the lake
+  } else if (beh === 'golem'){
+    const kits = items.filter(i => i.kind === 'medkit');   // Stoney guards the medicine
+    if (kits.length){
+      const k = kits[Math.floor(Math.random()*kits.length)].mesh.position;
+      guardPt = { x: k.x, z: k.z };
+      x = guardPt.x + rand(-3,3); z = guardPt.z + rand(-3,3);
+    } else [x, z] = dryLand();
+  } else {
+    do { [x, z] = dryLand(); }
+    while (Math.hypot(x - camera.position.x, z - camera.position.z) < 15);
+  }
+  const mesh = buildCreatureMesh(key);
+  mesh.position.set(x, groundHeight(x,z), z);
+  scene.add(mesh);
+  wild.push({ key, mesh, beh, guard: guardPt, angle: rand(0,6.28),
+              speed: c.hostile ? rand(1.0,1.4) : rand(0.6, 1.1),
+              timer: rand(2,5), sting: 0 });
+}
+
+/* ============================================================
+   PART 5 — FIRST-PERSON CONTROLS
+   ============================================================ */
+let yaw = 0, pitch = 0;
+const keys = {};
+addEventListener('keydown', e => keys[e.code] = true);
+addEventListener('keyup',   e => keys[e.code] = false);
+
+const canvas = renderer.domElement;
+let pointerLocked = false;
+let dragging = false, lastMouse = null;
+canvas.addEventListener('click', () => {
+  if (state.mode === "explore" && !isTouch){
+    try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(()=>{}); } catch(e){}
+  }
+});
+document.addEventListener('pointerlockchange', () => {
+  pointerLocked = document.pointerLockElement === canvas;
+});
+document.addEventListener('pointerlockerror', () => { pointerLocked = false; });
+canvas.addEventListener('mousedown', e => { dragging = true; lastMouse = {x:e.clientX, y:e.clientY}; });
+addEventListener('mouseup', () => { dragging = false; });
+addEventListener('mousemove', e => {
+  if (state.mode !== "explore") return;
+  if (pointerLocked){
+    yaw   -= e.movementX * 0.0022;
+    pitch -= e.movementY * 0.0022;
+  } else if (dragging && lastMouse){
+    yaw   -= (e.clientX - lastMouse.x) * 0.0045;
+    pitch -= (e.clientY - lastMouse.y) * 0.0045;
+    lastMouse = {x:e.clientX, y:e.clientY};
+  } else return;
+  pitch = Math.max(-1.2, Math.min(1.2, pitch));
+});
+
+if (isTouch){
+  $('touch-controls').style.display = 'block';
+  $('hint').textContent = "joystick: move · drag screen: look";
+  $('btn-fullscreen').style.display = 'block';
+  $('rotate-tip').style.display = 'block';
+}
+$('btn-fullscreen').addEventListener('click', () => {
+  try {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{});
+    else document.exitFullscreen();
+  } catch(e){}
+});
+$('btn-engage').addEventListener('click', () => {
+  if (nearWild && state.mode === "explore") startBattle(nearWild);
+});
+let joyVec = {x:0, y:0};
+const joy = $('joystick'), stick = $('stick');
+let joyId = null, lookId = null, lastLook = null;
+addEventListener('touchstart', e => {
+  for (const t of e.changedTouches){
+    const r = joy.getBoundingClientRect();
+    if (isTouch && t.clientX > r.left-30 && t.clientX < r.right+30 && t.clientY > r.top-30 && t.clientY < r.bottom+30 && joyId === null){
+      joyId = t.identifier;
+    } else if (lookId === null){
+      lookId = t.identifier; lastLook = {x:t.clientX, y:t.clientY};
+    }
+  }
+}, {passive:true});
+addEventListener('touchmove', e => {
+  for (const t of e.changedTouches){
+    if (t.identifier === joyId){
+      const r = joy.getBoundingClientRect();
+      const cx = r.left + r.width/2, cy = r.top + r.height/2;
+      let dx = (t.clientX - cx)/(r.width/2), dy = (t.clientY - cy)/(r.height/2);
+      const len = Math.hypot(dx, dy); if (len > 1){ dx/=len; dy/=len; }
+      joyVec = {x:dx, y:dy};
+      const base = (joy.clientWidth - stick.clientWidth)/2;
+      stick.style.left = (base + dx*(base-4)) + 'px';
+      stick.style.top  = (base + dy*(base-4)) + 'px';
+    }
+    if (t.identifier === lookId && state.mode === "explore"){
+      yaw   -= (t.clientX - lastLook.x) * 0.005;
+      pitch -= (t.clientY - lastLook.y) * 0.005;
+      pitch = Math.max(-1.2, Math.min(1.2, pitch));
+      lastLook = {x:t.clientX, y:t.clientY};
+    }
+  }
+}, {passive:true});
+addEventListener('touchend', e => {
+  for (const t of e.changedTouches){
+    if (t.identifier === joyId){ joyId = null; joyVec = {x:0,y:0}; const base=(joy.clientWidth-stick.clientWidth)/2; stick.style.left=base+'px'; stick.style.top=base+'px'; }
+    if (t.identifier === lookId) lookId = null;
+  }
+});
+
+let bobPhase = 0, walking = false;
+function movePlayer(dt){
+  let fwd = 0, strafe = 0;
+  if (keys['KeyW'] || keys['ArrowUp'])    fwd += 1;
+  if (keys['KeyS'] || keys['ArrowDown'])  fwd -= 1;
+  if (keys['KeyA'] || keys['ArrowLeft'])  strafe -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) strafe += 1;
+  fwd    += -joyVec.y;
+  strafe +=  joyVec.x;
+  const len = Math.hypot(fwd, strafe);
+  walking = len > 0.01;
+  if (walking){
+    const speed = 6.5 * dt / Math.max(1,len);
+    let nx = camera.position.x + (Math.sin(yaw)*-fwd + Math.cos(yaw)*strafe) * speed;
+    let nz = camera.position.z + (Math.cos(yaw)*-fwd - Math.sin(yaw)*strafe) * speed;
+    nx = Math.max(-WORLD+2, Math.min(WORLD-2, nx));
+    nz = Math.max(-WORLD+2, Math.min(WORLD-2, nz));
+    let blocked = false;
+    for (const o of obstacles){
+      if (Math.hypot(nx-o.x, nz-o.z) < o.r){ blocked = true; break; }
+    }
+    if (!blocked){ camera.position.x = nx; camera.position.z = nz; }
+    bobPhase += dt*9;
+  }
+  /* you can wade a little way into the lake, but not swim across it */
+  const gy = groundHeight(camera.position.x, camera.position.z);
+  camera.position.y = Math.max(gy, WATER_LEVEL - 0.5) + 1.6
+                    + (walking ? Math.abs(Math.sin(bobPhase))*0.07 : 0);   // head-bob!
+  camera.rotation.set(0,0,0);
+  camera.rotateY(yaw);
+  camera.rotateX(pitch);
+}
+
+/* ============================================================
+   PART 6 — ENCOUNTERS & THE BATTLE ENGINE
+   ============================================================ */
+let nearWild = null;
+function checkEncounters(){
+  nearWild = null;
+  let best = 3.6;
+  for (const w of wild){
+    const d = Math.hypot(w.mesh.position.x - camera.position.x, w.mesh.position.z - camera.position.z);
+    if (d < best){ best = d; nearWild = w; }
+  }
+  const p = $('prompt');
+  const showPrompt = nearWild && state.mode === "explore";
+  if (showPrompt){
+    p.style.display = 'block';
+    const cw = CREATURES[nearWild.key];
+    p.innerHTML = cw.hostile
+      ? `A hostile <b>${cw.name}</b>! ${TYPE_EMOJI[cw.type]}<br><span style="font-size:.85rem">${isTouch ? 'Tap ⚔️ Battle' : 'Press E'} before it attacks!</span>`
+      : `A wild <b>${cw.name}</b>! ${TYPE_EMOJI[cw.type]}<br><span style="font-size:.85rem">${isTouch ? 'Tap ⚔️ Battle' : 'Press E'} to battle</span>`;
+  } else p.style.display = 'none';
+  $('btn-engage').style.display = (showPrompt && isTouch) ? 'block' : 'none';
+}
+addEventListener('keydown', e => { if (e.code === 'KeyE' && nearWild && state.mode === "explore") startBattle(nearWild); });
+
+let companion = null;
+function startBattle(w){
+  if (document.pointerLockElement) document.exitPointerLock();
+  state.mode = "battle";
+  const me = CREATURES[state.active], foe = CREATURES[w.key];
+  state.battle = {
+    wildRef: w,
+    playerHP: me.hp, playerMax: me.hp,
+    wildHP: foe.hp, wildMax: foe.hp,
+    over: false, busy: false
+  };
+  const wp = w.mesh.position;
+  const dir = new THREE.Vector3(camera.position.x - wp.x, 0, camera.position.z - wp.z).normalize();
+  camera.position.set(wp.x + dir.x*4.6, 0, wp.z + dir.z*4.6);
+  camera.position.y = Math.max(groundHeight(camera.position.x, camera.position.z), WATER_LEVEL-0.5) + 1.6;
+  yaw = Math.atan2(dir.x, dir.z) + Math.PI;
+  if (yaw > Math.PI) yaw -= Math.PI*2;
+  pitch = -0.12;
+  camera.rotation.set(0,0,0); camera.rotateY(yaw); camera.rotateX(pitch);
+  w.mesh.lookAt(camera.position.x, w.mesh.position.y, camera.position.z);
+  companion = buildCreatureMesh(state.active);
+  const cx = wp.x + dir.x*2.7, cz = wp.z + dir.z*2.7;
+  companion.position.set(cx, Math.max(groundHeight(cx, cz), WATER_LEVEL - 0.25), cz);
+  companion.lookAt(wp.x, companion.position.y, wp.z);
+  companion.scale.set(0.01,0.01,0.01);
+  scene.add(companion);
+  $('btn-engage').style.display = 'none';
+  $('battle-ui').style.display = 'block';
+  $('touch-controls').style.display = 'none';
+  $('player-name').textContent = me.name + " " + TYPE_EMOJI[me.type];
+  $('enemy-name').textContent = "Wild " + foe.name + " " + TYPE_EMOJI[foe.type];
+  $('btn-basic').textContent = me.basic;
+  $('btn-special').textContent = me.special;
+  $('btn-continue').style.display = 'none';
+  setButtons(true);
+  setLog(`Go, <b>${me.name}</b>!`);
+  updateBars();
+}
+
+function setLog(html){ $('battle-log').innerHTML = html; }
+function setButtons(on){
+  for (const id of ['btn-basic','btn-special','btn-orb']) $(id).disabled = !on;
+  $('btn-potion').disabled = !on || state.potions <= 0;
+}
+function updateBars(){
+  const b = state.battle;
+  const p = Math.max(0, b.playerHP/b.playerMax)*100, e = Math.max(0, b.wildHP/b.wildMax)*100;
+  $('player-hp').style.width = p+'%';
+  $('enemy-hp').style.width = e+'%';
+  $('player-hp').style.background = p>50 ? '#5bc96e' : p>25 ? '#ffc93a' : '#ff6b4a';
+  $('enemy-hp').style.background  = e>50 ? '#5bc96e' : e>25 ? '#ffc93a' : '#ff6b4a';
+  $('player-hp-text').textContent = `${Math.max(0,b.playerHP)} / ${b.playerMax} HP`;
+  $('enemy-hp-text').textContent  = `${Math.max(0,b.wildHP)} / ${b.wildMax} HP`;
+}
+/* the damage formula: move power × type multiplier + a wobble */
+function calcDamage(att, def, kind){
+  const base = kind === 'special' ? att.power : 8;
+  const mult = kind === 'special' ? typeMultiplier(att.type, def.type) : 1;
+  return { dmg: Math.max(2, Math.round(base*mult + (Math.floor(Math.random()*5)-2))), mult };
+}
+function effectText(m){
+  if (m === 2) return " <b>SUPER effective!</b> 💥";
+  if (m === .5) return " Not very effective...";
+  return "";
+}
+function flashMesh(mesh){
+  mesh.traverse(o => { if (o.material && o.material.emissive){ o.userData._e = o.material.emissiveIntensity||0; o.userData._c = o.material.emissive.getHex(); o.material.emissive.setHex(0xffffff); o.material.emissiveIntensity = 0.8; }});
+  setTimeout(() => mesh.traverse(o => { if (o.material && o.material.emissive){ o.material.emissiveIntensity = o.userData._e||0; o.material.emissive.setHex(o.userData._c||0x000000); }}), 180);
+}
+function lungeMesh(mesh, target){
+  const start = mesh.position.clone();
+  const mid = start.clone().lerp(target, 0.35);
+  let t = 0;
+  const step = () => {
+    t += 0.12;
+    if (t >= 1){ mesh.position.copy(start); return; }
+    const k = t < 0.5 ? t*2 : (1-t)*2;
+    mesh.position.lerpVectors(start, mid, k);
+    requestAnimationFrame(step);
+  };
+  step();
+}
+function playerMove(kind){
+  const b = state.battle;
+  if (!b || b.over || b.busy) return;
+  b.busy = true; setButtons(false);
+  const me = CREATURES[state.active], foe = CREATURES[b.wildRef.key];
+  const {dmg, mult} = calcDamage(me, foe, kind);
+  lungeMesh(companion, b.wildRef.mesh.position);
+  setTimeout(() => {
+    b.wildHP -= dmg;
+    flashMesh(b.wildRef.mesh);
+    setLog(`${me.name} used <b>${kind==='special'?me.special:me.basic}</b>! ${dmg} damage.` + effectText(mult));
+    updateBars();
+    if (b.wildHP <= 0){ winBattle(); return; }
+    setTimeout(wildTurn, 1000);
+  }, 260);
+}
+function wildTurn(){
+  const b = state.battle;
+  if (!b || b.over) return;
+  const me = CREATURES[state.active], foe = CREATURES[b.wildRef.key];
+  const kind = Math.random() < 0.5 ? 'special' : 'basic';
+  const {dmg, mult} = calcDamage(foe, me, kind);
+  lungeMesh(b.wildRef.mesh, companion.position);
+  setTimeout(() => {
+    b.playerHP -= dmg;
+    flashMesh(companion);
+    setLog(`Wild ${foe.name} used <b>${kind==='special'?foe.special:foe.basic}</b>! ${dmg} damage.` + effectText(mult));
+    updateBars();
+    if (b.playerHP <= 0){ loseBattle(); return; }
+    b.busy = false; setButtons(true);
+  }, 260);
+}
+function throwOrb(){
+  const b = state.battle;
+  if (!b || b.over || b.busy) return;
+  b.busy = true; setButtons(false);
+  const foe = CREATURES[b.wildRef.key];
+  setLog(`You threw an orb at ${foe.name}... 🔮`);
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 12),
+    new THREE.MeshStandardMaterial({ color:0xffc93a, emissive:0xaa7700, emissiveIntensity:0.5 }));
+  const from = camera.position.clone().add(new THREE.Vector3(0,-0.3,0));
+  const to = b.wildRef.mesh.position.clone().add(new THREE.Vector3(0,0.7,0));
+  scene.add(orb);
+  let t = 0;
+  const fly = () => {
+    t += 0.05;
+    if (t >= 1){
+      scene.remove(orb);
+      const chance = 0.2 + 0.65 * (1 - b.wildHP/b.wildMax);
+      if (Math.random() < chance){
+        if (!state.caught.includes(b.wildRef.key)) state.caught.push(b.wildRef.key);
+        state.catches++;
+        const pts = foe.catchPts || 50;   // taming a monster is a real prize
+        addScore(pts);
+        setLog(`✨ <b>Gotcha! ${foe.name} was caught!</b> +${pts} ⭐ ✨`);
+        shrinkAway(b.wildRef.mesh);
+        wild.splice(wild.indexOf(b.wildRef), 1);
+        finishBattle(true);
+      } else {
+        setLog(`Oh no, ${foe.name} broke free! <span style="font-size:.85rem">(Lower its HP for a better chance!)</span>`);
+        setTimeout(wildTurn, 1100);
+      }
+      return;
+    }
+    orb.position.lerpVectors(from, to, t);
+    orb.position.y += Math.sin(t*Math.PI)*1.2;
+    requestAnimationFrame(fly);
+  };
+  fly();
+}
+function shrinkAway(mesh){
+  let s = 1;
+  const step = () => {
+    s -= 0.06;
+    if (s <= 0){ scene.remove(mesh); return; }
+    mesh.scale.set(s,s,s);
+    requestAnimationFrame(step);
+  };
+  step();
+}
+function winBattle(){
+  state.wins++;
+  const b = state.battle;
+  const foe = CREATURES[b.wildRef.key];
+  const pts = foe.winPts || 20;           // hostile Elemon carry bigger bounties
+  addScore(pts);
+  setLog(`Wild ${foe.name} fainted. <b>You win!</b> +${pts} ⭐`);
+  shrinkAway(b.wildRef.mesh);
+  wild.splice(wild.indexOf(b.wildRef), 1);
+  finishBattle(false);
+}
+function loseBattle(){
+  setLog(`${CREATURES[state.active].name} fainted! You hurry back to safety... it'll be healed for the next battle. 🏥`);
+  finishBattle(false);
+}
+function runAway(){
+  if (!state.battle || state.battle.over) return;
+  setLog(`You backed away slowly... 🏃`);
+  finishBattle(false);
+}
+function finishBattle(caught){
+  state.battle.over = true;
+  setButtons(false);
+  $('btn-continue').style.display = 'inline-block';
+}
+/* heal your Elemon mid-battle — costs one potion and uses your turn */
+function usePotion(){
+  const b = state.battle;
+  if (!b || b.over || b.busy || state.potions <= 0) return;
+  b.busy = true; setButtons(false);
+  state.potions--;
+  b.playerHP = Math.min(b.playerMax, b.playerHP + 18);
+  setLog(`You gave ${CREATURES[state.active].name} a potion! +18 HP 🧪`);
+  updateBars(); updateHUD();
+  setTimeout(wildTurn, 1000);
+}
+function endBattleReturn(){
+  if (companion){ scene.remove(companion); companion = null; }
+  $('battle-ui').style.display = 'none';
+  if (isTouch) $('touch-controls').style.display = 'block';
+  state.mode = "explore";
+  state.battle = null;
+}
+
+/* ============================================================
+   PART 6.5 — SCORE, TRAINER HEALTH, ITEMS & PARTNERS
+   ============================================================ */
+const RANKS = [[200,"🎖️ Rank up: Elemon Ranger!"],[500,"🥇 Rank up: Elemon Master!"],[1000,"🏆 Rank up: Elemon CHAMPION!"]];
+function addScore(n){
+  state.score = Math.max(0, state.score + n);
+  for (const [pts, msg] of RANKS){
+    if (state.score >= pts && !state.ranks[pts]){ state.ranks[pts] = true; showBanner(msg); }
+  }
+  updateHUD();
+}
+function showBanner(msg){
+  const b = $('banner');
+  b.innerHTML = msg;
+  b.style.display = 'block';
+  setTimeout(() => b.style.display = 'none', 4500);
+}
+let toastTimer = null;
+function toast(msg){
+  const el = $('toast');
+  el.innerHTML = msg; el.style.opacity = 1;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.style.opacity = 0, 1900);
+}
+function damageFlash(){
+  const f = $('damage-flash');
+  f.style.opacity = 1;
+  setTimeout(() => f.style.opacity = 0, 220);
+}
+function attackPlayer(w, dmg, msg){
+  w.sting = w.beh === 'golem' ? 2.2 : 1.6;   // heavy hitters recover more slowly
+  state.trainerHP = Math.max(0, state.trainerHP - dmg);
+  damageFlash();
+  toast(msg + ` −${dmg} ❤️`);
+  updateHUD();
+  if (state.trainerHP <= 0) trainerFaint();
+}
+function trainerFaint(){
+  addScore(-25);
+  state.trainerHP = 100;
+  camera.position.set(0, groundHeight(0,0)+1.6, 0);
+  toast("💫 You fainted! You wake up back at camp... (−25 ⭐)");
+  updateHUD();
+}
+function updateHUD(){
+  $('score').textContent = state.score;
+  $('potion-count').textContent = state.potions;
+  $('btn-potion').textContent = `🧪 Potion (x${state.potions})`;
+  const p = state.trainerHP;
+  const bar = $('trainer-hp-fill');
+  bar.style.width = p + '%';
+  bar.style.background = p>50 ? '#5bc96e' : p>25 ? '#ffc93a' : '#ff6b4a';
+  if (state.active) $('partner-name').textContent = TYPE_EMOJI[CREATURES[state.active].type] + ' ' + CREATURES[state.active].name;
+}
+/* press C (or tap the partner panel) to switch battle partner */
+function cyclePartner(){
+  if (state.mode !== "explore" || state.caught.length < 2) return;
+  const i = state.caught.indexOf(state.active);
+  state.active = state.caught[(i+1) % state.caught.length];
+  toast("🐾 Partner: " + CREATURES[state.active].name);
+  updateHUD();
+}
+addEventListener('keydown', e => { if (e.code === 'KeyC') cyclePartner(); });
+$('partner-panel').addEventListener('click', cyclePartner);
+
+/* --- food & medicine scattered around the valley --- */
+const items = [];
+function makeBerryMesh(){
+  const g = new THREE.Group();
+  const bush = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 7),
+    new THREE.MeshStandardMaterial({ color:0x2f6e33, roughness:1 }));
+  bush.position.y = 0.18; bush.scale.y = 0.8;
+  g.add(bush);
+  for (let i=0; i<4; i++){
+    const berry = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8),
+      new THREE.MeshStandardMaterial({ color:0xd83a3a, emissive:0x5c0f0f, emissiveIntensity:0.35 }));
+    const a = i*1.6;
+    berry.position.set(Math.cos(a)*0.16, 0.28 + (i%2)*0.08, Math.sin(a)*0.16);
+    g.add(berry);
+  }
+  return g;
+}
+function makeMedkitMesh(){
+  const g = new THREE.Group();
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.3),
+    new THREE.MeshStandardMaterial({ color:0xf4f4f4, roughness:0.45 }));
+  box.position.y = 0.35;
+  g.add(box);
+  const redMat = new THREE.MeshStandardMaterial({ color:0xd83a3a });
+  const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 0.06), redMat);
+  c1.position.y = 0.462; g.add(c1);
+  const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.18), redMat);
+  c2.position.y = 0.462; g.add(c2);
+  return g;
+}
+function spawnPickup(kind){
+  const mesh = kind === 'berry' ? makeBerryMesh() : makeMedkitMesh();
+  const [x, z] = dryLand();
+  mesh.position.set(x, groundHeight(x,z), z);
+  scene.add(mesh);
+  items.push({ kind, mesh, active:true, timer:0 });
+}
+for (let i=0; i<10; i++) spawnPickup('berry');
+for (let i=0; i<5;  i++) spawnPickup('medkit');
+
+function updateItems(dt, t){
+  for (const it of items){
+    if (it.active){
+      if (it.kind === 'medkit'){   // medkits gently spin and float so you spot them
+        it.mesh.rotation.y = t*1.5;
+        it.mesh.position.y = groundHeight(it.mesh.position.x, it.mesh.position.z) + Math.sin(t*2)*0.05;
+      }
+      if (state.mode === "explore" &&
+          Math.hypot(it.mesh.position.x - camera.position.x, it.mesh.position.z - camera.position.z) < 1.4){
+        if (it.kind === 'berry'){
+          state.trainerHP = Math.min(100, state.trainerHP + 15);
+          toast("🍓 Sweet berries! +15 ❤️");
+        } else if (state.potions < 5){
+          state.potions++;
+          toast("🧪 Potion added to your bag!");
+        } else {
+          toast("🧪 Your bag is full! (max 5)");
+        }
+        updateHUD();
+        it.active = false; it.mesh.visible = false; it.timer = 25;   // regrows later
+      }
+    } else {
+      it.timer -= dt;
+      if (it.timer <= 0){
+        const [x, z] = dryLand();
+        it.mesh.position.set(x, groundHeight(x,z), z);
+        it.mesh.visible = true; it.active = true;
+      }
+    }
+  }
+}
+
+/* the valley never empties — new Elemon wander in over time */
+setInterval(() => {
+  if (state.mode === "intro") return;
+  const counts = {};
+  for (const w of wild) counts[w.key] = (counts[w.key]||0) + 1;
+  for (const k in POPULATION){
+    if ((counts[k]||0) < POPULATION[k]){ spawnWild(k); break; }
+  }
+}, 7000);
+
+/* ============================================================
+   PART 7 — STARTING THE GAME
+   ============================================================ */
+const sb = $('starter-buttons');
+for (const key in CREATURES){
+  const c = CREATURES[key];
+  if (c.hostile) continue;              // you can't START with a Venbee... but you can catch one!
+  const btn = document.createElement('button');
+  btn.className = 'btn';
+  btn.style.background = '#' + c.main.toString(16).padStart(6,'0');
+  btn.textContent = `${TYPE_EMOJI[c.type]} ${c.name}`;
+  btn.onclick = () => {
+    state.active = key;
+    state.caught = [key];
+    for (const k in POPULATION)
+      for (let i=0; i<POPULATION[k]; i++) spawnWild(k);
+    $('intro').style.display = 'none';
+    state.mode = "explore";
+    if (isTouch) $('touch-controls').style.display = 'block';
+    updateHUD();
+  };
+  sb.appendChild(btn);
+}
+
+/* ============================================================
+   PART 8 — THE GAME LOOP (the world's heartbeat, 60x a second)
+   ============================================================ */
+const clock = new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  if (state.mode === "explore"){
+    movePlayer(dt);
+    checkEncounters();
+  }
+  for (const w of wild){
+    const inBattle = state.battle && state.battle.wildRef === w;
+    if (!inBattle){
+      w.timer -= dt;
+      if (w.timer <= 0){ w.angle = rand(0,6.28); w.timer = rand(2,6); }
+      let sp = w.speed;
+      const pdx = camera.position.x - w.mesh.position.x;
+      const pdz = camera.position.z - w.mesh.position.z;
+      const pd = Math.hypot(pdx, pdz);
+      w.sting -= dt;
+      /* each hostile species hunts differently! */
+      if (state.mode === "explore"){
+        if (w.beh === 'bee' && pd < 14){
+          w.angle = Math.atan2(pdx, pdz); sp = 3.4;
+          if (pd < 1.7 && w.sting <= 0) attackPlayer(w, 8, "🐝 Ouch! Venbee stung you!");
+        }
+        if (w.beh === 'bird' && pd < 17){
+          w.angle = Math.atan2(pdx, pdz); sp = 4.2;
+          if (pd < 2.0 && w.sting <= 0) attackPlayer(w, 10, "🦅 Flyo swooped down and clawed you!");
+        }
+        if (w.beh === 'golem' && w.guard){
+          const gd = Math.hypot(camera.position.x - w.guard.x, camera.position.z - w.guard.z);
+          if (gd < 7){    // you're too close to its treasure!
+            w.angle = Math.atan2(pdx, pdz); sp = 2.4;
+            if (pd < 1.9 && w.sting <= 0) attackPlayer(w, 15, "🪨 Stoney slammed you! It guards the medicine!");
+          }
+        }
+        if (w.beh === 'serpent'){
+          const youAreNearWater = groundHeight(camera.position.x, camera.position.z) < WATER_LEVEL + 0.6;
+          if (youAreNearWater && pd < 12){
+            w.angle = Math.atan2(pdx, pdz); sp = 3.0;
+            if (pd < 2.4 && w.sting <= 0) attackPlayer(w, 12, "🐉 Dragwa surged from the deep and bit you!");
+          }
+        }
+      }
+      let nx = w.mesh.position.x + Math.sin(w.angle)*sp*dt;
+      let nz = w.mesh.position.z + Math.cos(w.angle)*sp*dt;
+      nx = Math.max(-WORLD+4, Math.min(WORLD-4, nx));
+      nz = Math.max(-WORLD+4, Math.min(WORLD-4, nz));
+      const nh = groundHeight(nx, nz);
+      let move = true;
+      if ((w.beh === 'land' || w.beh === 'golem') && nh < WATER_LEVEL + 0.1){ w.angle += Math.PI/2; move = false; }
+      if (w.beh === 'serpent' && nh > WATER_LEVEL - 0.25){ w.angle += Math.PI/2; move = false; }   // never leaves the lake
+      if (w.beh === 'golem' && w.guard && Math.hypot(nx - w.guard.x, nz - w.guard.z) > 9){         // stays near its treasure
+        w.angle = Math.atan2(w.guard.x - w.mesh.position.x, w.guard.z - w.mesh.position.z);
+        move = false;
+      }
+      if (move){ w.mesh.position.x = nx; w.mesh.position.z = nz; }
+      const gy = groundHeight(w.mesh.position.x, w.mesh.position.z);
+      if      (w.beh === 'bee')     w.mesh.position.y = Math.max(gy, WATER_LEVEL) + 0.55 + Math.sin(t*3 + w.speed*7)*0.14;
+      else if (w.beh === 'bird')    w.mesh.position.y = Math.max(gy, WATER_LEVEL) + 2.1 + Math.sin(t*1.8 + w.speed*7)*0.35;
+      else if (w.beh === 'serpent') w.mesh.position.y = WATER_LEVEL - 0.15 + Math.sin(t*1.5)*0.06;
+      else                          w.mesh.position.y = gy;
+      w.mesh.rotation.y = w.angle;
+      animateCreature(w.mesh, dt, t, w.beh === 'land' || w.beh === 'golem');
+    } else {
+      animateCreature(w.mesh, dt, t, false);
+    }
+  }
+  if (companion){
+    if (companion.scale.x < 1){ const s = Math.min(1, companion.scale.x + dt*2.5); companion.scale.set(s,s,s); }
+    animateCreature(companion, dt, t, false);
+  }
+  updateItems(dt, t);
+  for (const c of clouds){
+    c.position.x += dt * 0.8;
+    if (c.position.x > WORLD+30) c.position.x = -WORLD-30;
+  }
+  for (const b of butterflies){
+    b.phase += dt*22;
+    b.w1.rotation.y =  Math.sin(b.phase)*0.9;
+    b.w2.rotation.y = -Math.sin(b.phase)*0.9;
+    b.angle += rand(-1,1)*dt*1.5;
+    b.g.position.x += Math.sin(b.angle)*b.speed*dt;
+    b.g.position.z += Math.cos(b.angle)*b.speed*dt;
+    b.g.position.y += Math.sin(t*1.7 + b.phase*0.1)*dt*0.4;
+    b.g.rotation.y = b.angle;
+  }
+  /* gentle wind: the water shimmers and treetops sway */
+  water.position.y = WATER_LEVEL + Math.sin(t*0.8)*0.03;
+  for (let i=0; i<swayLeaves.length; i++){
+    swayLeaves[i].position.x += Math.sin(t*1.3 + i)*0.0006;
+  }
+  renderer.render(scene, camera);
+}
+animate();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
