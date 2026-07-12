@@ -788,10 +788,11 @@ function animateCreature(mesh, dt, t, isWalking){
   const u = mesh.userData;
   if (isWalking){
     u.walkPhase += dt*9;
-    u.legs[0].rotation.x =  Math.sin(u.walkPhase)*0.55;
-    u.legs[3].rotation.x =  Math.sin(u.walkPhase)*0.55;
-    u.legs[1].rotation.x = -Math.sin(u.walkPhase)*0.55;
-    u.legs[2].rotation.x = -Math.sin(u.walkPhase)*0.55;
+    /* diagonal limbs swing together (works for 4 legs OR Stoney's 2 arms) */
+    for (let i=0; i<u.legs.length; i++){
+      const offset = ((i%2) + (i>>1)) % 2 ? Math.PI : 0;
+      u.legs[i].rotation.x = Math.sin(u.walkPhase + offset)*0.55;
+    }
     u.head.rotation.x = Math.sin(u.walkPhase*2)*0.04;
   } else {
     for (const l of u.legs) l.rotation.x *= 0.85;
@@ -1384,6 +1385,9 @@ function animate(){
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
+  /* seatbelt: if anything in the update throws an error, log it and
+     keep rendering — one bad frame must never freeze the whole game */
+  try {
 
   if (state.mode === "explore"){
     movePlayer(dt);
@@ -1472,6 +1476,8 @@ function animate(){
   for (let i=0; i<swayLeaves.length; i++){
     swayLeaves[i].position.x += Math.sin(t*1.3 + i)*0.0006;
   }
+
+  } catch(err){ console.error("Game update error:", err); }
   renderer.render(scene, camera);
 }
 animate();
